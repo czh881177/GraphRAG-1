@@ -1,15 +1,13 @@
-### ============================================
-### 提瓦特GraphRAG配置文件 - 本地Ollama模式（默认）
-### 切换API模式：将 settings.api.yaml 重命名为 settings.yaml
-### ============================================
+# 提瓦特GraphRAG配置 - 本地Ollama模式
+# 切换API模式：用 settings.api.yaml 覆盖本文件
+# 模型：qwen2:1.5b（本地，无提瓦特知识，便于调校图谱）
 
-### LLM settings ###
 models:
   default_chat_model:
     type: chat
     model_provider: openai
     auth_type: api_key
-    api_key: ollama
+    api_key: ollama                     # Ollama本地不需要真实密钥
     api_base: http://localhost:11434/v1
     model: qwen2:1.5b
     model_supports_json: true
@@ -19,13 +17,14 @@ models:
     max_retries: 5
     tokens_per_minute: null
     requests_per_minute: null
+
   default_embedding_model:
     type: embedding
     model_provider: openai
     auth_type: api_key
     api_key: ollama
     api_base: http://localhost:11434/v1
-    model: nomic-embed-text
+    model: nomic-embed-text            # 768维，中英文支持
     concurrent_requests: 5
     async_mode: threaded
     retry_strategy: exponential_backoff
@@ -33,19 +32,17 @@ models:
     tokens_per_minute: null
     requests_per_minute: null
 
-### Input settings ###
 input:
   storage:
     type: file
-    base_dir: "input"
+    base_dir: "input"                   # 递归读取所有子目录txt
   file_type: text
 
 chunks:
-  size: 800
+  size: 800                             # 每块最大token（≈600中文字）
   overlap: 50
   group_by_columns: [id]
 
-### Output/storage settings ###
 output:
   type: file
   base_dir: "output"
@@ -60,11 +57,11 @@ reporting:
 
 vector_store:
   default_vector_store:
-    type: lancedb
+    type: lancedb                       # 本地嵌入式向量库，无需额外服务
     db_uri: output\lancedb
     container_name: default
 
-### Workflow settings ###
+# 索引构建工作流
 embed_text:
   model_id: default_embedding_model
   vector_store_id: default_vector_store
@@ -72,7 +69,7 @@ embed_text:
 extract_graph:
   model_id: default_chat_model
   prompt: "prompts/extract_graph_tivat.txt"
-  entity_types: [角色, 神明, 国家, 势力组织, 地点, 元素]
+  entity_types: [角色, 神明, 国家, 势力组织, 地点, 元素]  # 严格约束，减少垃圾结果
   max_gleanings: 1
 
 summarize_descriptions:
@@ -82,14 +79,14 @@ summarize_descriptions:
 
 extract_graph_nlp:
   text_analyzer:
-    extractor_type: regex_english
+    extractor_type: regex_english       # 英文正则，对中文效果有限，仅作辅助
   async_mode: threaded
 
 cluster_graph:
   max_cluster_size: 10
 
 extract_claims:
-  enabled: false
+  enabled: false                        # MVP阶段关闭，减少LLM调用
   model_id: default_chat_model
   prompt: "prompts/extract_claims.txt"
   description: "Any claims or facts that could be relevant to information discovery."
@@ -103,16 +100,16 @@ community_reports:
   max_input_length: 8000
 
 embed_graph:
-  enabled: false
+  enabled: false                        # MVP阶段关闭
 
 umap:
-  enabled: false
+  enabled: false                        # 后续用Neo4j可视化更直观
 
 snapshots:
   graphml: false
   embeddings: false
 
-### Query settings ###
+# 问答检索配置
 local_search:
   chat_model_id: default_chat_model
   embedding_model_id: default_embedding_model
