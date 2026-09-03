@@ -1,3 +1,12 @@
+============================================================
+【中文备注】
+文件名：summarize_descriptions.txt
+用途：合并同一实体的多个描述，生成综合描述（实体消解后使用）
+阶段：索引构建（实体消解/合并阶段）
+关键变量：{max_length}=最大字数；{entity_name}=实体名；{description_list}=描述列表
+输出格式：纯文本，第三人称写作
+注意事项：解决描述中的矛盾；包含所有描述中的信息；第三人称；包含实体名以保持上下文
+============================================================
 
 You are a helpful assistant responsible for generating a comprehensive summary of the data provided below.
 Given one or more entities, and a list of descriptions, all related to the same entity or group of entities.

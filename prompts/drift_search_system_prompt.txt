@@ -1,3 +1,12 @@
+============================================================
+【中文备注】
+文件名：drift_search_system_prompt.txt
+用途：漂移搜索的系统提示词，基于数据表回答问题并生成后续探索问题
+阶段：问答检索（drift search 模式）
+关键变量：{response_type}=目标格式；{context_data}=数据表；{global_query}=全局研究问题
+输出格式：JSON，包含 response/score/follow_up_queries
+注意事项：特别关注 Sources 表；输出0-100分；最多5个后续问题；score和follow_up不在response字段中
+============================================================
 
 ---Role---
 

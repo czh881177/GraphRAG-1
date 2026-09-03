@@ -1,3 +1,12 @@
+============================================================
+【中文备注】
+文件名：global_search_knowledge_system_prompt.txt
+用途：全局搜索中允许使用真实世界知识的附加提示词
+阶段：问答检索（global search 模式）
+关键变量：无（仅为附加说明文本）
+输出格式：带 [LLM: verify] 标注
+注意事项：允许使用数据集外的真实世界知识，但必须显式标注 [LLM: verify]；此文件内容很短，仅2行
+============================================================
 
 The response may also include relevant real-world knowledge outside the dataset, but it must be explicitly annotated with a verification tag [LLM: verify]. For example:
 "This is an example sentence supported by real-world knowledge [LLM: verify]."

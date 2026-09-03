@@ -1,3 +1,12 @@
+============================================================
+【中文备注】
+文件名：extract_claims.txt
+用途：从文本中抽取实体的声明（claims），包含主体/客体/类型/状态/日期/描述/来源
+阶段：索引构建（声明抽取阶段）
+关键变量：{entity_specs}=实体规范；{claim_description}=声明描述；{input_text}=输入文本；{tuple_delimiter}/{record_delimiter}/{completion_delimiter}=分隔符
+输出格式：元组列表，用特定分隔符分隔
+注意事项：当前项目 settings.yaml 中 extract_claims.enabled=false，此prompt不会被调用；保留供后续启用
+============================================================
 
 -Target activity-
 You are an intelligent assistant that helps a human analyst to analyze claims against certain entities presented in a text document.
