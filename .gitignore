@@ -24,3 +24,8 @@ Thumbs.db
 tmp/
 output/
 *.log
+
+# Local config backups (contain API keys)
+*.bak.yaml
+settings.local.yaml
+*.png
