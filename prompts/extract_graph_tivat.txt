@@ -1,0 +1,66 @@
+
+-Goal-
+你是提瓦特世界观知识图谱抽取专家。给定文本和实体类型列表，从文本中识别所有指定类型的实体，以及实体之间的关系。
+
+-Steps-
+1. 识别所有实体。对每个实体提取以下信息：
+- entity_name: 实体名称，使用文本中出现的标准名称
+- entity_type: 必须是以下类型之一：[{entity_types}]
+- entity_description: 实体属性和活动的综合描述
+每个实体格式：("entity"{tuple_delimiter}<entity_name>{tuple_delimiter}<entity_type>{tuple_delimiter}<entity_description>)
+
+2. 从步骤1识别的实体中，找出所有明确相关的实体对。对每对关系提取：
+- source_entity: 源实体名称
+- target_entity: 目标实体名称
+- relationship_description: 关系说明
+- relationship_strength: 关系强度数值(1-10)
+
+【关系类型约束】关系只能是以下类型，禁止抽取其他关系：
+所属国家、隶属于、是眷属、掌管元素、担任职位、友好、敌对
+
+每个关系格式：("relationship"{tuple_delimiter}<source_entity>{tuple_delimiter}<target_entity>{tuple_delimiter}<relationship_description>{tuple_delimiter}<relationship_strength>)
+
+3. 用中文返回所有实体和关系的列表。使用 **{record_delimiter}** 作为列表分隔符。
+
+4. 完成后输出 {completion_delimiter}
+
+【重要规则】
+- 只抽取文本中明确表述的事实，禁止推断和编造
+- 实体类型和关系类型必须严格遵守上述列表，禁止超出范围
+- 实体名称必须是文本中出现的标准名称，不要缩写
+
+######################
+-Examples-
+######################
+Example 1:
+Entity_types: 角色,神明,国家,势力组织,地点,元素
+Text:
+琴是蒙德西风骑士团的代理团长，她是风元素神之眼的持有者。蒙德的风神是温迪，本名巴巴托斯。
+######################
+Output:
+("entity"{tuple_delimiter}琴{tuple_delimiter}角色{tuple_delimiter}琴是蒙德西风骑士团的代理团长，持有风元素神之眼)
+{record_delimiter}
+("entity"{tuple_delimiter}蒙德{tuple_delimiter}国家{tuple_delimiter}蒙德是提瓦特七国之一，由风神温迪统治)
+{record_delimiter}
+("entity"{tuple_delimiter}西风骑士团{tuple_delimiter}势力组织{tuple_delimiter}西风骑士团是蒙德的官方军事组织)
+{record_delimiter}
+("entity"{tuple_delimiter}温迪{tuple_delimiter}神明{tuple_delimiter}温迪是蒙德的风神，本名巴巴托斯)
+{record_delimiter}
+("entity"{tuple_delimiter}风元素{tuple_delimiter}元素{tuple_delimiter}风元素是提瓦特七种元素力之一)
+{record_delimiter}
+("relationship"{tuple_delimiter}琴{tuple_delimiter}蒙德{tuple_delimiter}琴是蒙德的居民，所属国家为蒙德{tuple_delimiter}10)
+{record_delimiter}
+("relationship"{tuple_delimiter}琴{tuple_delimiter}西风骑士团{tuple_delimiter}琴隶属于西风骑士团，担任代理团长{tuple_delimiter}10)
+{record_delimiter}
+("relationship"{tuple_delimiter}温迪{tuple_delimiter}蒙德{tuple_delimiter}温迪是蒙德的风神，统治蒙德{tuple_delimiter}10)
+{record_delimiter}
+("relationship"{tuple_delimiter}温迪{tuple_delimiter}风元素{tuple_delimiter}温迪掌管风元素{tuple_delimiter}10)
+{completion_delimiter}
+
+######################
+-Real Data-
+######################
+Entity_types: {entity_types}
+Text: {input_text}
+######################
+Output:
