@@ -1,132 +1,168 @@
-# 提瓦特GraphRAG配置 - 本地Ollama模式
-# 切换API模式：用 settings.api.yaml 覆盖本文件
-# 模型：qwen2:1.5b（本地，无提瓦特知识，便于调校图谱）
+### ============================================================
+### 提瓦特GraphRAG配置文件 - API模式（SiliconFlow）
+### 对话模型和嵌入模型均使用SiliconFlow API
+### ============================================================
 
+### ============================================================
+### 一、LLM 模型配置
+### ============================================================
 models:
+  # ---------- 对话模型（SiliconFlow API，Qwen2.5-7B快速模型）----------
   default_chat_model:
-    type: chat
-    model_provider: openai
-    auth_type: api_key
-    api_key: ollama                     # Ollama本地不需要真实密钥
-    api_base: http://localhost:11434/v1
-    model: qwen2:1.5b
-    model_supports_json: true
-    concurrent_requests: 5
-    async_mode: threaded
-    retry_strategy: exponential_backoff
-    max_retries: 5
-    tokens_per_minute: null
-    requests_per_minute: null
+    type: chat                          # 模型类型：chat=对话模型
+    model_provider: openai              # 提供商：openai（SiliconFlow兼容OpenAI接口）
+    auth_type: api_key                  # 认证方式：api_key
+    api_key: ${SILICONFLOW_API_KEY}     # SiliconFlow API密钥（从.env读取）
+    api_base: https://api.siliconflow.cn/v1  # SiliconFlow API地址
+    model: Qwen/Qwen2.5-7B-Instruct     # 模型名称（SiliconFlow上的Qwen2.5-7B，速度更快）
+    model_supports_json: false           # 模型是否支持JSON输出（保持false，用手动解析）
+    concurrent_requests: 10              # 并发请求数
+    async_mode: threaded                 # 异步模式：threaded=线程异步
+    retry_strategy: exponential_backoff  # 重试策略：指数退避
+    max_retries: 5                       # 最大重试次数
+    max_tokens: 300                      # 输出长度上限（限制回答长度，加快响应）
+    tokens_per_minute: null              # 每分钟token上限（null=不限制）
+    requests_per_minute: null            # 每分钟请求上限（null=不限制）
 
+  # ---------- 嵌入模型（SiliconFlow API，BAAI/bge-m3，1024维）----------
   default_embedding_model:
-    type: embedding
-    model_provider: openai
-    auth_type: api_key
-    api_key: ollama
-    api_base: http://localhost:11434/v1
-    model: nomic-embed-text            # 768维，中英文支持
-    concurrent_requests: 5
-    async_mode: threaded
-    retry_strategy: exponential_backoff
-    max_retries: 5
-    tokens_per_minute: null
-    requests_per_minute: null
+    type: embedding                      # 模型类型：embedding=嵌入模型
+    model_provider: openai               # 提供商：openai（SiliconFlow兼容OpenAI接口）
+    auth_type: api_key                   # 认证方式
+    api_key: ${SILICONFLOW_API_KEY}      # SiliconFlow API密钥（从.env读取）
+    api_base: https://api.siliconflow.cn/v1  # SiliconFlow API地址
+    model: BAAI/bge-m3                   # 嵌入模型（1024维，中英文支持好）
+    concurrent_requests: 5                # 并发请求数
+    async_mode: threaded                  # 异步模式
+    retry_strategy: exponential_backoff   # 重试策略
+    max_retries: 5                        # 最大重试次数
+    tokens_per_minute: null               # 每分钟token上限
+    requests_per_minute: null             # 每分钟请求上限
 
+### ============================================================
+### 二、输入配置（语料读取）
+### ============================================================
 input:
   storage:
-    type: file
-    base_dir: "input"                   # 递归读取所有子目录txt
-  file_type: text
+    type: file                           # 存储类型：file=本地文件系统
+    base_dir: "input"                    # 语料根目录
+  file_type: text                        # 文件类型：text=纯文本txt
 
+### 文本分块配置
 chunks:
-  size: 800                             # 每块最大token（≈600中文字）
-  overlap: 50
-  group_by_columns: [id]
+  size: 800                              # 每个文本块的最大token数
+  overlap: 50                            # 相邻文本块的重叠token数
+  group_by_columns: [id]                 # 按id列分组
 
+### ============================================================
+### 三、输出与存储配置
+### ============================================================
 output:
-  type: file
-  base_dir: "output"
+  type: file                             # 输出存储类型
+  base_dir: "output"                     # 输出根目录
 
 cache:
-  type: file
-  base_dir: "cache"
+  type: file                             # 缓存存储类型
+  base_dir: "cache"                      # 缓存目录（API模式下缓存更重要，可节省API调用费用）
 
 reporting:
-  type: file
-  base_dir: "logs"
+  type: file                             # 日志存储类型
+  base_dir: "logs"                       # 日志目录
 
+### 向量数据库配置
 vector_store:
   default_vector_store:
-    type: lancedb                       # 本地嵌入式向量库，无需额外服务
-    db_uri: output\lancedb
-    container_name: default
+    type: lancedb                        # 向量库类型：lancedb
+    db_uri: output/lancedb               # 向量库文件路径（用正斜杠，Windows/Linux通用）
+    container_name: default              # 向量表名称
 
-# 索引构建工作流
+### ============================================================
+### 四、索引构建工作流配置
+### ============================================================
+
+# ---------- 步骤1：文本嵌入 ----------
 embed_text:
-  model_id: default_embedding_model
-  vector_store_id: default_vector_store
+  model_id: default_embedding_model      # 使用的嵌入模型（本地Ollama）
+  vector_store_id: default_vector_store  # 使用的向量库
 
+# ---------- 步骤2：实体关系抽取 ----------
 extract_graph:
-  model_id: default_chat_model
-  prompt: "prompts/extract_graph_tivat.txt"
-  entity_types: [角色, 神明, 国家, 势力组织, 地点, 元素]  # 严格约束，减少垃圾结果
-  max_gleanings: 1
+  model_id: default_chat_model           # 使用的对话模型（DeepSeek API）
+  prompt: "prompts/extract_graph_tivat.txt"  # 抽取用的Prompt（自定义中文）
+  entity_types: [角色, 神明, 国家, 势力组织, 地点,元素]  # 允许抽取的实体类型
+  max_gleanings: 1                       # 每块文本最多补充抽取轮次
 
+# ---------- 步骤3：实体描述摘要 ----------
 summarize_descriptions:
-  model_id: default_chat_model
-  prompt: "prompts/summarize_descriptions.txt"
-  max_length: 500
+  model_id: default_chat_model           # 使用的对话模型（DeepSeek API）
+  prompt: "prompts/summarize_descriptions.txt"  # 摘要用的Prompt
+  max_length: 500                        # 摘要最大字数
 
+# ---------- 步骤3.5：NLP辅助抽取 ----------
 extract_graph_nlp:
   text_analyzer:
-    extractor_type: regex_english       # 英文正则，对中文效果有限，仅作辅助
-  async_mode: threaded
+    extractor_type: regex_english        # 抽取器类型：英文正则匹配（辅助）
+  async_mode: threaded                    # 异步模式
 
+# ---------- 步骤4：图谱聚类 ----------
 cluster_graph:
-  max_cluster_size: 10
+  max_cluster_size: 10                   # 每个社区最大实体数
 
+# ---------- 步骤5：声明抽取（关闭）----------
 extract_claims:
-  enabled: false                        # MVP阶段关闭，减少LLM调用
+  enabled: false                         # 是否启用：false=关闭
   model_id: default_chat_model
   prompt: "prompts/extract_claims.txt"
   description: "Any claims or facts that could be relevant to information discovery."
   max_gleanings: 1
 
+# ---------- 步骤6：社区报告（禁用，DeepSeek不支持json_object）----------
 community_reports:
-  model_id: default_chat_model
+  enabled: false                        # 禁用社区报告（避免DeepSeek json_object错误）
+  model_id: default_chat_model           # 使用的对话模型（DeepSeek API）
   graph_prompt: "prompts/community_report_graph.txt"
   text_prompt: "prompts/community_report_text.txt"
   max_length: 2000
   max_input_length: 8000
 
+# ---------- 可选：图谱嵌入（关闭）----------
 embed_graph:
-  enabled: false                        # MVP阶段关闭
+  enabled: false
 
+# ---------- 可选：UMAP降维（关闭）----------
 umap:
-  enabled: false                        # 后续用Neo4j可视化更直观
+  enabled: false
 
+# ---------- 快照配置 ----------
 snapshots:
   graphml: false
   embeddings: false
 
-# 问答检索配置
+### ============================================================
+### 五、问答检索配置
+### ============================================================
+
+# ---------- 本地搜索 ----------
 local_search:
-  chat_model_id: default_chat_model
+  chat_model_id: default_chat_model      # 对话模型（DeepSeek API）
   embedding_model_id: default_embedding_model
   prompt: "prompts/local_search_system_prompt.txt"
 
+# ---------- 全局搜索 ----------
 global_search:
   chat_model_id: default_chat_model
   map_prompt: "prompts/global_search_map_system_prompt.txt"
   reduce_prompt: "prompts/global_search_reduce_system_prompt.txt"
   knowledge_prompt: "prompts/global_search_knowledge_system_prompt.txt"
 
+# ---------- 漂移搜索 ----------
 drift_search:
   chat_model_id: default_chat_model
   embedding_model_id: default_embedding_model
   prompt: "prompts/drift_search_system_prompt.txt"
   reduce_prompt: "prompts/drift_search_reduce_prompt.txt"
 
+# ---------- 基础搜索 ----------
 basic_search:
   chat_model_id: default_chat_model
   embedding_model_id: default_embedding_model

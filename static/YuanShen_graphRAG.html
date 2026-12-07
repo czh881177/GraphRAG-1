@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>提瓦特 GraphRAG 问答系统</title>
+    <style>
+        /* ===== 原神UI风格 · 白底 ===== */
+        :root {
+            --genshin-gold: #c9a227;
+            --genshin-gold-light: #b8860b;
+            --genshin-gold-dim: #e4d5a0;
+            --genshin-blue: #3a7bd5;
+            --genshin-blue-deep: #2f6bb0;
+            --genshin-panel: #ffffff;
+            --genshin-text: #3a3a3a;
+            --genshin-text-dim: #9a8a62;
+            --genshin-accent: #3a7bd5;
+            --bg: #f7f4ec;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: "Microsoft YaHei", "PingFang SC", "Noto Serif SC", serif;
+            min-height: 100vh;
+            color: var(--genshin-text);
+            /* 整页背景：原神宣传插画 */
+            background-image: url('/static/background.png');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            position: relative;
+            overflow-x: hidden;
+        }
+        /* 半透明遮罩：保证文字在插画上清晰可读（已调低白化，让插画更清晰） */
+        body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: rgba(247,244,236,0.32);
+            backdrop-filter: blur(0.5px);
+            -webkit-backdrop-filter: blur(0.5px);
+            pointer-events: none;
+            z-index: 1;
+        }
+        /* 顶部装饰横条（原神菱形纹） */
+        .top-deco {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, transparent, var(--genshin-gold) 30%, #e9c75c 50%, var(--genshin-gold) 70%, transparent);
+            box-shadow: 0 0 10px rgba(201,162,39,0.4);
+            z-index: 10;
+        }
+
+        .container {
+            max-width: 100%;
+            width: 100%;
+            margin: 0 auto;
+            padding: 14px 16px;
+            height: 100vh;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            z-index: 2;
+        }
+
+        /* ===== 头部（毛玻璃） ===== */
+        .header {
+            text-align: center;
+            padding: 18px 24px 20px;
+            position: relative;
+            margin-bottom: 18px;
+            background: rgba(255,255,255,0.5);
+            backdrop-filter: blur(16px) saturate(1.4);
+            -webkit-backdrop-filter: blur(16px) saturate(1.4);
+            border: 1px solid rgba(255,255,255,0.55);
+            border-radius: 8px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.10);
+            z-index: 2;
+        }
+        .header::before, .header::after {
+            content: '';
+            position: absolute;
+            width: 22px; height: 22px;
+            border-color: var(--genshin-gold);
+            border-style: solid;
+        }
+        .header::before { top: 6px; left: 6px; border-width: 2px 0 0 2px; }
+        .header::after { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; }
+        .corner { position: absolute; width: 22px; height: 22px; border-color: var(--genshin-gold); border-style: solid; }
+        .corner.tl { top: 6px; right: 6px; border-width: 2px 2px 0 0; }
+        .corner.br { bottom: 6px; left: 6px; border-width: 0 0 2px 2px; }
+
+        .header h1 {
+            font-size: 26px;
+            letter-spacing: 6px;
+            font-weight: 700;
+            color: var(--genshin-gold-light);
+            text-shadow: 0 1px 0 #fff;
+            margin-bottom: 6px;
+        }
+        .header .subtitle {
+            font-size: 13px;
+            color: var(--genshin-text-dim);
+            letter-spacing: 2px;
+        }
+        .header .divider {
+            height: 1px;
+            margin: 12px auto 10px;
+            width: 70%;
+            background: linear-gradient(90deg, transparent, var(--genshin-gold-dim), transparent);
+        }
+        .stats {
+            display: flex;
+            justify-content: center;
+            gap: 36px;
+            font-size: 12px;
+            color: var(--genshin-text-dim);
+        }
+        .stats div { display: flex; align-items: center; gap: 6px; }
+        .stats span { color: var(--genshin-gold-light); font-weight: bold; font-size: 15px; }
+        .stats .stat-icon { font-size: 13px; }
+
+        /* ===== 示例标签 ===== */
+        .examples {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 14px;
+            justify-content: center;
+        }
+        .example-tag {
+            padding: 6px 14px;
+            background: rgba(255,255,255,0.4);
+            backdrop-filter: blur(10px) saturate(1.3);
+            -webkit-backdrop-filter: blur(10px) saturate(1.3);
+            border: 1px solid rgba(201,162,39,0.4);
+            border-radius: 20px;
+            font-size: 12px;
+            color: var(--genshin-gold-light);
+            cursor: pointer;
+            transition: all 0.2s;
+            letter-spacing: 1px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+        .example-tag:hover {
+            background: rgba(255,255,255,0.6);
+            border-color: var(--genshin-gold);
+            box-shadow: 0 0 12px rgba(201,162,39,0.35);
+        }
+
+        /* ===== 对话区（毛玻璃） ===== */
+        .chat-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            background: rgba(255,255,255,0.5);
+            backdrop-filter: blur(16px) saturate(1.4);
+            -webkit-backdrop-filter: blur(16px) saturate(1.4);
+            border: 1px solid rgba(255,255,255,0.55);
+            border-radius: 8px;
+            margin-bottom: 16px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.08);
+            scrollbar-width: thin;
+            scrollbar-color: var(--genshin-gold-dim) transparent;
+        }
+        /* 消息行：头像 + 气泡 */
+        .message {
+            margin-bottom: 18px;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+        .message.user { flex-direction: row-reverse; }
+        .message.ai { flex-direction: row; }
+
+        /* 头像 */
+        .avatar {
+            flex: 0 0 auto;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+            border: 2px solid #fff;
+            position: relative;
+        }
+        .avatar svg { width: 100%; height: 100%; display: block; }
+        .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+        .bubble {
+            max-width: 72%;
+            padding: 12px 16px;
+            line-height: 1.7;
+            font-size: 14px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            position: relative;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+        }
+        .message.user .bubble {
+            background: linear-gradient(135deg, #c9a227, #a8861f);
+            border: 1px solid rgba(201,162,39,0.4);
+            color: #fff;
+            border-radius: 14px;
+            border-bottom-right-radius: 4px;
+        }
+        .message.ai .bubble {
+            background: linear-gradient(135deg, #fffdf6, #fbf6e9);
+            border: 1px solid rgba(201,162,39,0.35);
+            color: var(--genshin-text);
+            border-radius: 14px;
+            border-bottom-left-radius: 4px;
+        }
+        .message.ai .bubble h2, .message.ai .bubble h3 {
+            color: var(--genshin-gold-light);
+            margin: 8px 0 4px;
+            font-size: 15px;
+            letter-spacing: 1px;
+        }
+        .message.ai .bubble strong { color: var(--genshin-gold-light); }
+        .message.ai .bubble ul, .message.ai .bubble ol { margin-left: 20px; margin-top: 4px; }
+        .message.ai .bubble li { margin: 2px 0; }
+        .message.ai .bubble code {
+            background: rgba(201,162,39,0.12);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 13px;
+            color: #b8860b;
+        }
+        .typing { display: inline-block; width: 20px; text-align: center; animation: blink 0.8s infinite; }
+        @keyframes blink { 50% { opacity: 0.2; } }
+        /* 打字光标 */
+        .type-cursor { display: inline-block; width: 8px; height: 1.1em; background: var(--genshin-gold); vertical-align: text-bottom; animation: blink 0.7s infinite; }
+
+        /* ===== 输入区（毛玻璃） ===== */
+        .input-area {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+            padding: 10px;
+            background: rgba(255,255,255,0.5);
+            backdrop-filter: blur(16px) saturate(1.4);
+            -webkit-backdrop-filter: blur(16px) saturate(1.4);
+            border: 1px solid rgba(255,255,255,0.55);
+            border-radius: 8px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.08);
+        }
+        .input-wrapper { flex: 1; position: relative; }
+        textarea {
+            width: 100%;
+            padding: 12px 16px;
+            border: 1px solid rgba(255,255,255,0.6);
+            border-radius: 8px;
+            background: rgba(255,255,255,0.55);
+            color: var(--genshin-text);
+            font-size: 14px;
+            resize: none;
+            outline: none;
+            font-family: inherit;
+            min-height: 48px;
+            max-height: 120px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+        }
+        textarea:focus { border-color: var(--genshin-gold); box-shadow: 0 0 8px rgba(201,162,39,0.25); }
+        textarea::placeholder { color: var(--genshin-text-dim); }
+        .controls { display: flex; flex-direction: column; gap: 8px; }
+        .mode-label { font-size: 11px; color: var(--genshin-text-dim); margin-bottom: 2px; letter-spacing: 1px; }
+        select {
+            padding: 8px 12px;
+            border: 1px solid rgba(255,255,255,0.6);
+            border-radius: 8px;
+            background: rgba(255,255,255,0.55);
+            color: var(--genshin-text);
+            font-size: 13px;
+            cursor: pointer;
+            outline: none;
+        }
+        select:focus { border-color: var(--genshin-gold); }
+        button {
+            padding: 12px 26px;
+            border: 1px solid var(--genshin-gold);
+            border-radius: 8px;
+            background: linear-gradient(135deg, #c9a227, #a8861f);
+            color: #fff;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            letter-spacing: 3px;
+        }
+        button:hover {
+            box-shadow: 0 0 14px rgba(201,162,39,0.4);
+            transform: translateY(-1px);
+        }
+        button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+        /* ===== 欢迎界面 ===== */
+        .welcome { text-align: center; color: var(--genshin-text-dim); padding: 40px 20px; }
+        .welcome .icon {
+            font-size: 46px;
+            margin-bottom: 14px;
+            display: inline-block;
+            animation: float 3s ease-in-out infinite;
+        }
+        @keyframes float { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-8px);} }
+        .welcome .title { font-size: 18px; color: var(--genshin-gold-light); letter-spacing: 3px; margin-bottom: 8px; }
+        .welcome .desc { font-size: 12px; line-height: 1.8; }
+
+        .footer {
+            text-align: center;
+            margin-top: 10px;
+            padding: 6px;
+            font-size: 11px;
+            color: #7a6a40;
+            letter-spacing: 2px;
+            background: rgba(255,255,255,0.5);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,255,255,0.5);
+            border-radius: 8px;
+        }
+
+        /* ===== 左右分栏布局 ===== */
+        .main {
+            display: flex;
+            gap: 12px;
+            flex: 1;
+            min-height: 0;
+        }
+        /* 左栏：对话框（进一步缩小，图谱为主体） */
+        .left {
+            flex: 0 0 30%;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            min-width: 280px;
+        }
+        .left .header { flex-shrink: 0; }
+        .left .examples { flex-shrink: 0; }
+        .left .chat-area { flex: 1; }
+        .left .input-area { flex-shrink: 0; }
+        .left .footer { flex-shrink: 0; }
+
+        /* 右栏：关系图谱（占主体） */
+        .graph-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;   /* 供详情面板 absolute 定位 */
+            background: rgba(255,255,255,0.5);
+            backdrop-filter: blur(16px) saturate(1.4);
+            -webkit-backdrop-filter: blur(16px) saturate(1.4);
+            border: 1px solid rgba(255,255,255,0.55);
+            border-radius: 8px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.08);
+            overflow: hidden;
+            min-height: 0;
+        }
+        .graph-panel .graph-header {
+            text-align: center;
+            padding: 12px;
+            font-size: 15px;
+            letter-spacing: 3px;
+            color: var(--genshin-gold-light);
+            border-bottom: 1px solid rgba(201,162,39,0.2);
+            flex-shrink: 0;
+        }
+        .graph-panel .graph-header .hint {
+            font-size: 11px;
+            color: var(--genshin-text-dim);
+            letter-spacing: 1px;
+            margin-top: 2px;
+        }
+        #graphChart {
+            flex: 1;
+            width: 100%;
+            min-height: 0;
+        }
+        .graph-loading {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--genshin-text-dim);
+            font-size: 13px;
+            letter-spacing: 2px;
+        }
+        /* 图谱右侧：点击节点后的关系详情面板 */
+        .graph-detail {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            bottom: 10px;
+            width: 42%;
+            min-width: 220px;
+            background: rgba(255,255,255,0.85);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(201,162,39,0.3);
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            z-index: 5;
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .graph-detail.show { display: flex; }
+        .graph-detail .detail-head {
+            padding: 10px 12px;
+            border-bottom: 1px solid rgba(201,162,39,0.25);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .graph-detail .detail-title {
+            font-size: 14px;
+            letter-spacing: 1px;
+            color: var(--genshin-gold-light);
+            font-weight: 600;
+        }
+        .graph-detail .detail-title .dot {
+            display: inline-block;
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            margin-right: 6px;
+            vertical-align: middle;
+        }
+        .graph-detail .detail-close {
+            border: none;
+            background: rgba(201,162,39,0.15);
+            color: var(--genshin-gold-light);
+            font-size: 15px;
+            width: 24px; height: 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            line-height: 1;
+        }
+        .graph-detail .detail-close:hover { background: rgba(201,162,39,0.3); }
+        .graph-detail .detail-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px 12px;
+        }
+        .graph-detail .detail-item {
+            display: flex;
+            gap: 8px;
+            padding: 7px 4px;
+            border-bottom: 1px dashed rgba(150,130,80,0.2);
+            font-size: 12px;
+            line-height: 1.5;
+            color: var(--genshin-text);
+        }
+        .graph-detail .detail-item .nbr {
+            color: var(--genshin-gold-light);
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .graph-detail .detail-item .desc { color: #5a4a2a; }
+        .graph-detail .detail-empty { color: var(--genshin-text-dim); font-size: 12px; padding: 12px; }
+    </style>
+    <script src="/static/echarts.min.js"></script>
+</head>
+<body>
+    <div class="top-deco"></div>
+    <div class="container">
+        <div class="main">
+            <!-- 左栏：对话 -->
+            <div class="left">
+                <div class="header">
+                    <div class="corner tl"></div>
+                    <div class="corner br"></div>
+                    <h1>提瓦特·知识回响</h1>
+                    <div class="subtitle">—— GraphRAG 原神世界观问答 ——</div>
+                    <div class="divider"></div>
+                    <div class="stats">
+                        <div><span class="stat-icon">◈</span> 实体 <span id="entity-count">--</span></div>
+                        <div><span class="stat-icon">✦</span> 关系 <span id="rel-count">--</span></div>
+                        <div><span class="stat-icon">☘</span> 语料 <span id="doc-count">--</span></div>
+                    </div>
+                </div>
+
+                <div class="examples">
+                    <span class="example-tag" onclick="askExample('温迪掌管什么元素？')">温迪掌管什么元素？</span>
+                    <span class="example-tag" onclick="askExample('琴在西风骑士团担任什么职位？')">琴的职位？</span>
+                    <span class="example-tag" onclick="askExample('钟离是哪个国家的神明？')">钟离的身份？</span>
+                    <span class="example-tag" onclick="askExample('神之眼有什么用？')">神之眼作用？</span>
+                    <span class="example-tag" onclick="askExample('愚人众是什么组织？')">愚人众介绍？</span>
+                </div>
+
+                <div class="chat-area" id="chatArea">
+                    <div class="welcome">
+                        <div class="icon">⚔️</div>
+                        <div class="title">欢迎来到提瓦特</div>
+                        <div class="desc">输入关于原神世界观的问题，<br>我将借由知识图谱的力量为你解答</div>
+                    </div>
+                </div>
+
+                <div class="input-area">
+                    <div class="input-wrapper">
+                        <textarea id="queryInput" placeholder="向派蒙提问…" rows="1"
+                            onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendQuery();}"></textarea>
+                    </div>
+                    <div class="controls">
+                        <div>
+                            <div class="mode-label">查询模式</div>
+                            <select id="methodSelect">
+                                <option value="local">局部·关系检索</option>
+                                <option value="global">宏观·全局检索</option>
+                            </select>
+                        </div>
+                        <button id="sendBtn" onclick="sendQuery()">发 送</button>
+                    </div>
+                </div>
+                <div class="footer">✧ 提瓦特 GraphRAG 知识图谱系统 ✧</div>
+            </div>
+
+            <!-- 右栏：关系图谱 -->
+            <div class="graph-panel">
+                <div class="graph-header">
+                    提瓦特关系图谱
+                    <div class="hint">角色 / 神明 主体关系 · 可拖拽缩放</div>
+                </div>
+                <div id="graphChart" style="position:relative;">
+                    <div class="graph-loading">正在加载关系图谱…</div>
+                </div>
+                <!-- 点击节点后展示其相邻关系（须在ECharts容器外，否则被清空） -->
+                <div class="graph-detail" id="graphDetail">
+                    <div class="detail-head">
+                        <div class="detail-title"><span class="dot" id="detailDot"></span><span id="detailName"></span></div>
+                        <button class="detail-close" onclick="closeGraphDetail()">✕</button>
+                    </div>
+                    <div class="detail-body" id="detailBody"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const chatArea = document.getElementById('chatArea');
+        const queryInput = document.getElementById('queryInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const methodSelect = document.getElementById('methodSelect');
+
+        // 头像（旅行者用本地图片，派蒙用SVG）
+        const AVATAR_PAIMON = `
+        <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <linearGradient id="avP" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#f2e3ae"/>
+                    <stop offset="100%" stop-color="#d4af37"/>
+                </linearGradient>
+            </defs>
+            <circle cx="50" cy="50" r="50" fill="url(#avP)"/>
+            <path d="M50 34 L36 20 L42 36 Z" fill="#ffffff" opacity="0.95"/>
+            <path d="M50 34 L64 20 L58 36 Z" fill="#ffffff" opacity="0.95"/>
+            <circle cx="50" cy="50" r="20" fill="#fffdf4" stroke="#d4af37" stroke-width="1.5"/>
+            <circle cx="44" cy="50" r="2.5" fill="#3a3a3a"/>
+            <circle cx="56" cy="50" r="2.5" fill="#3a3a3a"/>
+            <path d="M47 58 q3 2 6 0" stroke="#3a3a3a" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+            <ellipse cx="38" cy="44" rx="2" ry="2.6" fill="#f5c6a8"/>
+            <ellipse cx="62" cy="44" rx="2" ry="2.6" fill="#f5c6a8"/>
+        </svg>`;
+
+        // 创建消息（含头像）
+        function addMessage(text, isUser) {
+            const welcome = chatArea.querySelector('.welcome');
+            if (welcome) welcome.remove();
+
+            const msg = document.createElement('div');
+            msg.className = 'message ' + (isUser ? 'user' : 'ai');
+
+            // 头像（旅行者用本地图片，派蒙用本地图片）
+            const avatar = document.createElement('div');
+            avatar.className = 'avatar';
+            if (isUser) {
+                avatar.innerHTML = '<img src="/static/avatars/traveller.png" alt="旅行者">';
+            } else {
+                avatar.innerHTML = '<img src="/static/avatars/paimon.png" alt="派蒙">';
+            }
+
+            // 气泡
+            const bubble = document.createElement('div');
+            bubble.className = 'bubble';
+            if (!isUser) {
+                bubble.innerHTML = renderMarkdown(text);
+            } else {
+                bubble.textContent = text;
+            }
+
+            msg.appendChild(avatar);
+            msg.appendChild(bubble);
+            chatArea.appendChild(msg);
+            chatArea.scrollTop = chatArea.scrollHeight;
+            return bubble;
+        }
+
+        function renderMarkdown(text) {
+            let html = text
+                .replace(/^### (.*$)/gm, '<h3>$1</h3>')
+                .replace(/^## (.*$)/gm, '<h2>$1</h2>')
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                .replace(/`(.*?)`/g, '<code>$1</code>')
+                .replace(/^- (.*$)/gm, '<li>$1</li>')
+                .replace(/(<li>.*<\/li>\n?)+/g, m => '<ul>' + m + '</ul>')
+                .replace(/\n/g, '<br>');
+            return html;
+        }
+
+        // 逐字打字效果（HTML标签一次性插入，文本逐字显示）
+        function typeInto(el, fullHtml, speed) {
+            return new Promise(resolve => {
+                el.innerHTML = '';
+                const cursor = document.createElement('span');
+                cursor.className = 'type-cursor';
+                el.appendChild(cursor);
+                let i = 0;
+                function step() {
+                    if (i >= fullHtml.length) {
+                        cursor.remove();
+                        resolve();
+                        return;
+                    }
+                    if (fullHtml[i] === '<') {
+                        const end = fullHtml.indexOf('>', i);
+                        if (end === -1) {
+                            el.insertBefore(document.createTextNode(fullHtml[i++]), cursor);
+                        } else {
+                            el.insertBefore(range.createContextualFragment(fullHtml.slice(i, end + 1)), cursor);
+                            i = end + 1;
+                        }
+                    } else {
+                        el.insertBefore(document.createTextNode(fullHtml[i++]), cursor);
+                    }
+                    chatArea.scrollTop = chatArea.scrollHeight;
+                    setTimeout(step, speed);
+                }
+                step();
+            });
+        }
+        const range = document.createRange();
+
+        async function loadStats() {
+            try {
+                const res = await fetch('/stats');
+                const data = await res.json();
+                document.getElementById('entity-count').textContent = data.entities || '--';
+                document.getElementById('rel-count').textContent = data.relationships || '--';
+                document.getElementById('doc-count').textContent = data.documents || '--';
+            } catch(e) {}
+        }
+        loadStats();
+
+        function askExample(q) {
+            queryInput.value = q;
+            sendQuery();
+        }
+
+        async function sendQuery() {
+            const query = queryInput.value.trim();
+            if (!query) return;
+
+            addMessage(query, true);
+            queryInput.value = '';
+            sendBtn.disabled = true;
+
+            const aiBubble = addMessage('思考中<span class="typing">...</span>', false);
+
+            try {
+                const res = await fetch('/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        query: query,
+                        method: methodSelect.value
+                    })
+                });
+                const data = await res.json();
+                const html = renderMarkdown(data.answer || '无回答');
+                // 逐字打字显示，速度根据长度自适应（避免太长等太久）
+                const speed = html.length > 400 ? 6 : (html.length > 150 ? 8 : 12);
+                await typeInto(aiBubble, html, speed);
+            } catch (e) {
+                aiBubble.innerHTML = '<strong>错误:</strong> ' + e.message;
+            } finally {
+                sendBtn.disabled = false;
+                chatArea.scrollTop = chatArea.scrollHeight;
+            }
+        }
+
+        // ==================== 关系图谱 ====================
+        let graphChart = null;
+        let graphRawLinks = [];   // 完整关系数据（含relDesc），供点击展示
+        let graphRawNodes = [];   // 节点数据
+        const typeColors = {
+            '角色': '#c9a227', '神明': '#e04f3f', '势力组织': '#3a7bd5',
+            '国家': '#58a6e8', '地点': '#58c4a0', '元素': '#9a5fd0', '其他': '#999'
+        };
+        const typeNames = { '角色': '角色', '神明': '神明', '势力组织': '势力', '国家': '国家', '地点': '地点', '元素': '元素', '其他': '其他' };
+
+        async function loadGraph() {
+            const el = document.getElementById('graphChart');
+            const loading = el.querySelector('.graph-loading');
+            try {
+                const res = await fetch('/graph-data');
+                const data = await res.json();
+                if (loading) loading.style.display = 'none';
+                if (!data.nodes || !data.nodes.length) return;
+
+                // 保存原始数据供点击展示
+                graphRawNodes = data.nodes;
+                graphRawLinks = data.links;
+
+                // 实体类型分类（用于图例）
+                const types = [...new Set(data.nodes.map(n => n.type))];
+                const categories = types.map(t => ({ name: typeNames[t] || t, itemStyle: { color: typeColors[t] || '#999' } }));
+
+                // 节点：带类型的力导向图
+                const nodes = data.nodes.map(n => ({
+                    id: n.name,
+                    name: n.name,
+                    category: n.type,
+                    symbolSize: n.symbolSize || 12,
+                    value: n.symbolSize || 12,
+                }));
+                const links = data.links.map(l => ({
+                    source: l.source,
+                    target: l.target,
+                    lbl: l.label || '',   // 原始短标签字符串（用于tooltip）
+                    // 边标签默认隐藏，悬停时才显示，避免画面杂乱
+                    label: { show: false, formatter: l.label || '' },
+                    emphasis: { label: { show: true, fontSize: 11 } },
+                }));
+
+                if (!graphChart) {
+                    graphChart = echarts.init(el);
+                    window.addEventListener('resize', () => graphChart && graphChart.resize());
+                    // 点击节点：展示其与相连主体的关系
+                    graphChart.on('click', function (params) {
+                        // 力导向图中节点 dataType 可能为 undefined，用排除边 + 有 name 来判断
+                        if (params.dataType !== 'edge' && params.data && params.data.name) {
+                            showGraphDetail(params.data.name);
+                        }
+                    });
+                }
+                graphChart.setOption({
+                    backgroundColor: 'transparent',
+                    tooltip: { trigger: 'item', formatter: p => p.dataType === 'edge'
+                        ? p.data.source + ' — ' + (p.data.lbl || '关系') + ' — ' + p.data.target
+                        : p.data.name + '（' + (typeNames[p.data.category] || p.data.category) + '）' },
+                    legend: {
+                        data: categories.map(c => c.name),
+                        top: 6, left: 'center',
+                        textStyle: { color: '#7a6a40', fontSize: 11 },
+                        itemWidth: 12, itemHeight: 12,
+                    },
+                    series: [{
+                        type: 'graph',
+                        layout: 'force',
+                        data: nodes,
+                        links: links,
+                        categories: categories,
+                        roam: true,           // 可拖拽缩放
+                        draggable: true,
+                        label: {
+                            show: true, position: 'right',
+                            fontSize: 10, color: '#4a3a20',
+                            formatter: p => p.name.length > 8 ? p.name.slice(0, 8) + '…' : p.name,
+                        },
+                        force: { repulsion: 420, edgeLength: 130, gravity: 0.06, friction: 0.6 },
+                        emphasis: { focus: 'adjacency', label: { fontSize: 12, fontWeight: 'bold' } },
+                        lineStyle: { color: 'rgba(150,130,80,0.35)', width: 1.2, curveness: 0.15 },
+                        itemStyle: { borderColor: '#fff', borderWidth: 1.5 },
+                    }],
+                }, true);
+            } catch (e) {
+                if (loading) loading.textContent = '图谱加载失败：' + e.message;
+            }
+        }
+        loadGraph();
+
+        // ==================== 图谱节点关系详情 ====================
+        function showGraphDetail(name) {
+            const panel = document.getElementById('graphDetail');
+            const node = graphRawNodes.find(n => n.name === name);
+            document.getElementById('detailName').textContent = name;
+            document.getElementById('detailDot').style.background = typeColors[node ? node.type : '其他'] || '#999';
+
+            // 找到与该节点直接相连的关系
+            const rels = graphRawLinks.filter(l => l.source === name || l.target === name);
+            const body = document.getElementById('detailBody');
+            body.innerHTML = '';
+            if (!rels.length) {
+                body.innerHTML = '<div class="detail-empty">该主体暂无相连关系</div>';
+            } else {
+                rels.forEach(l => {
+                    const nbr = l.source === name ? l.target : l.source;
+                    const item = document.createElement('div');
+                    item.className = 'detail-item';
+                    const nbrNode = graphRawNodes.find(n => n.name === nbr);
+                    const dot = nbrNode ? typeColors[nbrNode.type] : '#999';
+                    item.innerHTML = `<span class="nbr" style="color:${dot}">◉ ${nbr}</span>
+                                      <span class="desc">${escapeHtml(l.relDesc || l.label || '关联')}</span>`;
+                    body.appendChild(item);
+                });
+            }
+            panel.classList.add('show');
+        }
+        function closeGraphDetail() {
+            document.getElementById('graphDetail').classList.remove('show');
+        }
+        function escapeHtml(s) {
+            return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        }
+    </script>
+</body>
+</html>

@@ -29,3 +29,75 @@ output/
 *.bak.yaml
 settings.local.yaml
 *.png
+
+# ===== appended common rules =====
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+*.so
+
+# ===== Node =====
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# ===== Build / packaged artifacts =====
+build/
+dist/
+obj/
+out/
+target/
+electron-dist/
+download/
+*.exe
+*.apk
+*.dll
+*.lib
+*.pyd
+*.app/
+
+# ===== Model weights / checkpoints =====
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.bin
+models/
+checkpoints/
+
+# ===== Large datasets / runtime cache =====
+*.h5
+*.hdf5
+*.lancedb
+cache/
+logs/
+output/
+cpolar/
+deploy/
+
+# ===== Archives =====
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+*.7z
+
+# ===== IDE / OS =====
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+.env
+workbuddy/
+.workbuddy/
+
